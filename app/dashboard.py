@@ -13,6 +13,11 @@ from signal_processing.synthetic import generate_signal
 from signal_processing.filtering import bandpass_filter
 from signal_processing.features import extract_features
 from monitoring.baseline import compare_with_baseline
+from hardware.fixed_point import (
+    quantize_signal,
+    dequantize_signal,
+    fixed_point_rms
+)
 
 
 # --------------------------------------------------
@@ -66,20 +71,17 @@ sampling_rate = 500
 
 if st.button("Generate demonstration signal"):
 
-    # Generate synthetic signal
     time, raw_signal = generate_signal(
         duration=duration,
         sampling_rate=sampling_rate,
         noise=noise
     )
 
-    # Apply digital bandpass filter
     filtered_signal = bandpass_filter(
         raw_signal,
         sampling_rate
     )
 
-    # Extract signal features
     features = extract_features(
         filtered_signal,
         sampling_rate
@@ -145,20 +147,116 @@ if st.button("Generate demonstration signal"):
 
 
     # --------------------------------------------------
+    # VLSI-INSPIRED FIXED-POINT PROCESSING
+    # --------------------------------------------------
+
+    st.divider()
+    st.subheader("VLSI-Inspired Fixed-Point Processing")
+
+    st.write(
+        "The filtered synthetic signal is converted into "
+        "a signed 16-bit fixed-point representation "
+        "(Q4.12), then reconstructed for comparison."
+    )
+
+    quantized_signal = quantize_signal(
+        filtered_signal,
+        total_bits=16,
+        fractional_bits=12
+    )
+
+    reconstructed_signal = dequantize_signal(
+        quantized_signal,
+        fractional_bits=12
+    )
+
+    floating_rms = float(
+        np.sqrt(np.mean(filtered_signal ** 2))
+    )
+
+    hardware_rms = fixed_point_rms(
+        quantized_signal,
+        fractional_bits=12
+    )
+
+    quantization_error = float(
+        np.max(
+            np.abs(filtered_signal - reconstructed_signal)
+        )
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Floating-Point RMS",
+        f"{floating_rms:.6f}"
+    )
+
+    col2.metric(
+        "Fixed-Point RMS",
+        f"{hardware_rms:.6f}"
+    )
+
+    col3.metric(
+        "Maximum Quantization Error",
+        f"{quantization_error:.8f}"
+    )
+
+    st.caption(
+        "Q4.12 uses 16 total bits, including one sign bit, "
+        "with 12 fractional bits."
+    )
+
+    fig, ax = plt.subplots(figsize=(12, 3))
+
+    ax.plot(
+        time,
+        filtered_signal,
+        label="Original filtered signal",
+        alpha=0.7
+    )
+
+    ax.plot(
+        time,
+        reconstructed_signal,
+        label="Reconstructed fixed-point signal",
+        linestyle="--"
+    )
+
+    ax.set_xlabel("Time (seconds)")
+    ax.set_ylabel("Amplitude")
+    ax.set_title("Fixed-Point Quantization Comparison")
+    ax.legend()
+    ax.grid(True)
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    with st.expander("View fixed-point sample values"):
+        st.write("First 20 quantized integer samples:")
+        st.code(
+            str(quantized_signal[:20].tolist())
+        )
+
+    st.info(
+        "This is a software simulation of fixed-point representation. "
+        "The RMS calculation still uses floating-point operations "
+        "for averaging and square root; it is not a complete "
+        "integer-only hardware implementation."
+    )
+
+
+    # --------------------------------------------------
     # PERSONALIZED BASELINE COMPARISON
     # --------------------------------------------------
 
     st.divider()
-
     st.subheader("Personalized Baseline Comparison")
 
     st.write(
         "Comparing the current synthetic signal against "
         "25 synthetic reference signals."
     )
-
-    # Generate synthetic reference dataset
-    rng = np.random.default_rng(42)
 
     baseline_features = {
         "RMS": [],
@@ -185,20 +283,15 @@ if st.button("Generate demonstration signal"):
         )
 
         for feature in baseline_features:
-
             baseline_features[feature].append(
                 reference_result[feature]
             )
 
-
-    # Compare current features with reference features
     comparison = compare_with_baseline(
         baseline_features,
         features
     )
 
-
-    # Prepare comparison table
     rows = []
 
     for feature, result in comparison.items():
@@ -207,22 +300,18 @@ if st.button("Generate demonstration signal"):
 
         rows.append({
             "Feature": feature,
-
             "Reference Median": round(
                 result["baseline_median"], 4
             ),
-
             "Current Value": round(
                 result["current_value"], 4
             ),
-
             "Robust Deviation": (
                 round(deviation, 3)
                 if deviation is not None
                 else "Not available"
             )
         })
-
 
     st.dataframe(
         rows,
@@ -235,11 +324,6 @@ if st.button("Generate demonstration signal"):
         "synthetic reference data. It is not a clinical score "
         "or indication of vascular access health."
     )
-
-
-    # --------------------------------------------------
-    # SAFETY DISCLAIMER
-    # --------------------------------------------------
 
     st.info(
         "These measurements demonstrate signal processing only. "
