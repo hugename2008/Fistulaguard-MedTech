@@ -19,3 +19,6 @@ venv/
 # OS files
 .DS_Store
 Thumbs.db
+# Verilog simulation outputs
+hardware/*_sim
+*.vcd
