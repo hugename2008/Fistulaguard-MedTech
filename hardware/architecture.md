@@ -1,216 +1,148 @@
-# FistulaGuard – Proposed VLSI Hardware Architecture
+# FistulaGuard – VLSI Hardware Architecture
 
-## 1. Overview
+## 1. Project Overview
 
-FistulaGuard is an educational software prototype that explores
-acoustic signal processing for hemodialysis AV fistula monitoring.
+FistulaGuard is an educational MedTech prototype exploring acoustic signal processing and personalized baseline comparison.
 
-The proposed VLSI architecture describes how the signal-processing
-pipeline could be mapped onto FPGA or ASIC hardware.
+The project combines a Python software prototype with Verilog RTL simulations to explore hardware-oriented fixed-point signal processing.
 
-The current implementation is software-based and uses synthetic
-signals. Physical hardware has not yet been implemented or tested.
+The current implementation uses synthetic signals only. It is not a clinically validated medical device and must not be used for diagnosis or treatment decisions.
 
-## 2. System Architecture
+## 2. Hardware Architecture
 
-The proposed architecture consists of the following stages:
+The proposed processing pipeline consists of:
 
-1. Acoustic signal input
-2. Signal conditioning and filtering
-3. Fixed-point conversion
-4. Signal buffering
-5. Feature extraction
-6. Baseline comparison
-7. Output and visualization
+1. Signal input representation
+2. Q4.12 fixed-point conversion
+3. Saturation handling
+4. RMS mean-square accumulation
+5. Software-based signal analysis and baseline comparison
 
-### Proposed Block Diagram
+## 3. Implemented RTL Modules
 
-```text
-       Acoustic Signal Input
-                 |
-                 v
-       Signal Conditioning
-                 |
-                 v
-          Bandpass Filter
-                 |
-                 v
-        Fixed-Point Converter
-             (Q4.12)
-                 |
-                 v
-          Signal Buffer
-                 |
-                 v
-         Feature Extraction
-          /      |       \
-         v       v        v
-       RMS   Frequency  Spectral
-             Analysis   Features
-          \      |       /
-                 |
-                 v
-         Baseline Comparison
-                 |
-                 v
-          Output Interface
-```
+### 3.1 Saturation Module
 
-This diagram represents a proposed architecture, not a
-completed physical circuit.
+File: `hardware/rtl/saturation.v`
 
-## 3. Fixed-Point Number Representation
+Function:
+- Accepts a signed 24-bit input.
+- Converts it to a signed 16-bit output.
+- Clamps values outside the 16-bit signed range.
 
-The software prototype uses signed 16-bit fixed-point
-representation with 12 fractional bits (Q4.12).
+Verification:
+- Positive value
+- Negative value
+- Positive saturation
+- Negative saturation
+- Maximum boundary
+- Minimum boundary
 
-| Parameter | Value |
-|-----------|-------|
-| Total width | 16 bits |
-| Fractional bits | 12 |
-| Integer/sign bits | 4 |
-| Resolution | 1/4096 |
-| Approximate range | -8 to +7.99976 |
+Result: 6/6 tests passed.
 
-The conversion is:
+### 3.2 Q4.12 Converter
 
-Q = round(x * 2^12)
+File: `hardware/rtl/q412_converter.v`
 
-The reconstructed value is:
+Function:
+- Accepts a signed 24-bit input with 16 fractional bits.
+- Converts the representation to a signed 16-bit output with 12 fractional bits.
+- Performs rounding to nearest, with halfway cases rounded away from zero.
+- Applies saturation to prevent output overflow.
 
-x_reconstructed = Q / 2^12
+Verification:
+- Positive and negative conversion
+- Positive and negative rounding ties
+- Values below rounding ties
+- Positive and negative output boundaries
+- Positive and negative saturation
+- Minimum 24-bit input
 
-Saturation is applied to prevent values from exceeding
-the representable signed 16-bit range.
+Result: 11/11 tests passed.
 
-## 4. Proposed Hardware Modules
+### 3.3 RMS Accumulator
 
-### 4.1 Input Interface
+File: `hardware/rtl/rms_accumulator.v`
 
-Receives digitized acoustic samples from an external
-data acquisition interface.
+Function:
+- Accepts sixteen signed 16-bit samples.
+- Calculates the square of each sample.
+- Accumulates the squared values.
+- Divides the accumulated sum by sixteen using a right shift.
+- Produces a mean-square output and a completion signal.
 
-A practical implementation would require an appropriate
-sensor interface and ADC.
+The accumulator uses 36 bits to provide sufficient width for the sum of sixteen maximum squared 16-bit samples.
 
-### 4.2 Digital Filter
+Important limitation:
 
-Removes unwanted frequency components and retains
-the selected signal band.
+This module calculates the mean square, not the final RMS square root. The square-root hardware stage has not yet been implemented.
 
-A finite impulse response (FIR) filter is one possible
-hardware implementation.
+Verification:
+- Sixteen constant positive samples
+- Sixteen zero samples
+- Sixteen maximum positive samples
 
-### 4.3 Fixed-Point Processing Unit
+Result: 3/3 tests passed.
 
-Converts signal samples into signed 16-bit Q4.12 values.
+## 4. Software and Hardware Integration
 
-The unit uses integer representation and saturation
-to control numerical range.
+The Python prototype includes:
+- Synthetic acoustic signal generation
+- Signal filtering
+- Feature extraction
+- Personalized baseline comparison
+- Fixed-point quantization and reconstruction
+- Streamlit dashboard visualization
 
-### 4.4 Buffer Unit
+The Verilog modules explore hardware implementations of selected fixed-point processing operations.
 
-Stores a window of samples for subsequent processing.
+The current Python RMS reference still uses floating-point operations for averaging and square root. Therefore, the software and RTL implementations are not yet a complete bit-exact hardware/software equivalent.
 
-A circular buffer or block RAM could be used in an FPGA.
+## 5. Verification Summary
 
-### 4.5 Feature Extraction Unit
+Simulation tool: Icarus Verilog
 
-Proposed features include:
+| RTL module | Tests passed |
+|---|---:|
+| Saturation | 6/6 |
+| Q4.12 converter | 11/11 |
+| RMS accumulator | 3/3 |
+| Total | 20/20 |
 
-- Root Mean Square (RMS)
-- Dominant frequency
-- Spectral centroid
+Python verification:
+- Fixed-point tests
+- Signal-processing pipeline tests
 
-The RMS calculation involves squaring, accumulation,
-averaging and square-root operations.
+Previously completed Python test result: 6/6 passed.
 
-### 4.6 Baseline Comparison Unit
+## 6. Current Implementation Status
 
-Compares extracted features with a stored reference
-baseline.
+Completed:
+- Python software prototype
+- Synthetic signal-processing pipeline
+- Baseline comparison
+- Fixed-point Python implementation
+- Streamlit dashboard
+- Saturation RTL
+- Q4.12 converter RTL
+- RMS mean-square accumulator RTL
+- Verilog testbenches
 
-A hardware implementation could use registers or
-memory to store reference values.
+Not yet completed:
+- Dedicated hardware square-root unit
+- Full bit-exact hardware/software integration
+- FPGA implementation
+- ASIC synthesis and physical validation
 
-### 4.7 Output Interface
+## 7. Future Scope
 
-Transfers computed features to a software dashboard
-or another external processing system.
+- Implement an integer square-root unit.
+- Integrate the processing blocks into a top-level RTL module.
+- Perform additional simulation and edge-case verification.
+- Explore FPGA synthesis and resource utilization.
+- Investigate power, performance and area trade-offs.
 
-## 5. Hardware Design Considerations
+## 8. Safety and Research Limitations
 
-Potential implementation considerations include:
+FistulaGuard is a student research prototype using synthetic signals.
 
-- 16-bit signed datapaths
-- Fixed-point arithmetic
-- Multiplier and accumulator design
-- Register-based pipeline stages
-- Memory requirements for sample buffering
-- Throughput and processing latency
-- FPGA resource utilization
-- Numerical precision and quantization error
-
-These are proposed design considerations. They have
-not yet been measured on physical hardware.
-
-## 6. Software-to-Hardware Mapping
-
-| Software Component | Proposed Hardware Equivalent |
-|--------------------|------------------------------|
-| synthetic.py | Test signal source |
-| filtering.py | Digital filter |
-| fixed_point.py | Fixed-point processing unit |
-| features.py | Feature extraction unit |
-| baseline.py | Baseline comparison unit |
-| dashboard.py | Output and visualization interface |
-
-## 7. Verification Strategy
-
-The current software prototype supports:
-
-- Fixed-point quantization testing
-- Signal reconstruction testing
-- Saturation testing
-- RMS calculation testing
-- Signal-processing pipeline testing
-
-The next stage of development could include:
-
-1. RTL design using Verilog or SystemVerilog.
-2. Testbench development.
-3. RTL simulation.
-4. Comparison against Python reference outputs.
-5. FPGA synthesis and implementation.
-6. Resource and timing analysis.
-
-## 8. Current Implementation Status
-
-| Component | Status |
-|-----------|--------|
-| Synthetic signal generation | Implemented |
-| Digital filtering in Python | Implemented |
-| Q4.12 conversion | Implemented |
-| Signal reconstruction | Implemented |
-| RMS comparison | Implemented |
-| Feature extraction | Implemented |
-| Baseline comparison | Implemented |
-| Verilog RTL | Not implemented |
-| FPGA implementation | Not implemented |
-| ASIC implementation | Not implemented |
-
-Important: The current RMS implementation uses floating-point
-operations for averaging and square root. Therefore, it is
-not yet a fully integer-only hardware implementation.
-
-## 9. Conclusion
-
-FistulaGuard demonstrates a software-level signal-processing
-prototype alongside a proposed VLSI-oriented architecture.
-
-The use of fixed-point representation provides a starting
-point for exploring resource-efficient digital signal
-processing in FPGA or ASIC implementations.
-
-Further RTL development, simulation and hardware validation
-are required before any physical hardware claims can be made.
+It has not been tested or validated on clinical patient data. It does not establish the presence or absence of any medical condition and is not intended to replace professional medical assessment.
