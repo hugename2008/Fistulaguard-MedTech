@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Testing
+.pytest_cache/
+
+# Environment variables
+.env
+
+# Editor settings
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
